@@ -18,4 +18,15 @@ export default defineConfig({
       localsConvention: "camelCase",
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the rarely-changing framework code in a long-lived cacheable
+        // chunk, separate from app code.
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "react-router-dom"],
+        },
+      },
+    },
+  },
 });

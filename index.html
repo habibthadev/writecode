@@ -1,16 +1,28 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="WriteCode — a fast, private, in-browser code editor with live preview. No account, no server: your projects never leave your device."
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121" />
     <title>WriteCode</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      // Apply the saved UI theme before first paint to avoid a flash.
+      try {
+        var s = JSON.parse(localStorage.getItem("writecode-settings") || "{}");
+        var t = s.uiTheme === "light" ? "light" : "dark";
+        document.documentElement.classList.add(t);
+        document.documentElement.style.colorScheme = t;
+      } catch (e) {
+        document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = "dark";
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

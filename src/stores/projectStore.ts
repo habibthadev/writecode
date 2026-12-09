@@ -10,6 +10,7 @@ interface ProjectWithStats extends Project {
 interface ProjectStore {
   projects: ProjectWithStats[];
   loading: boolean;
+  error: string | null;
   loadProjects: () => Promise<void>;
   setProjects: (projects: ProjectWithStats[]) => void;
 }
@@ -17,19 +18,17 @@ interface ProjectStore {
 export const useProjectStore = create<ProjectStore>((set) => ({
   projects: [],
   loading: true,
+  error: null,
   loadProjects: async () => {
     try {
       const projects = await getAllProjects();
       const withCounts = await Promise.all(
-        projects.map(async (p) => ({
-          ...p,
-          fileCount: await getProjectFileCount(p.id),
-        })),
+        projects.map(async (p) => ({ ...p, fileCount: await getProjectFileCount(p.id) })),
       );
-      set({ projects: withCounts, loading: false });
+      set({ projects: withCounts, loading: false, error: null });
     } catch (error) {
       logger.error("Failed to load projects", error);
-      set({ loading: false });
+      set({ loading: false, error: "Could not load your projects. Please retry." });
     }
   },
   setProjects: (projects) => set({ projects }),

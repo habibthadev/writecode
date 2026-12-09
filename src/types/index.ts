@@ -2,8 +2,6 @@ export interface Project {
   id: string;
   name: string;
   entryFile: string;
-  uiTheme: "light" | "dark";
-  editorTheme: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,7 +21,6 @@ export interface OpenTab {
   fileId: string;
   path: string;
   language: ProjectFile["language"];
-  dirty: boolean;
 }
 
 export interface FileTreeNode {
@@ -38,14 +35,11 @@ export interface FileTreeNode {
 
 export type UiTheme = "light" | "dark";
 
-export type EditorThemeKey = string;
-
 export type CursorStyle = "line" | "block" | "underline";
 export type CursorBlinking = "blink" | "smooth" | "phase" | "solid";
 
 export interface AppSettings {
   uiTheme: UiTheme;
-  editorTheme: EditorThemeKey;
   fontSize: number;
   fontFamily: string;
   tabSize: number;
@@ -57,6 +51,7 @@ export interface AppSettings {
   bracketMatching: boolean;
   autoSave: boolean;
   autoSaveDelay: number;
+  formatOnSave: boolean;
   indentGuides: boolean;
   codeFolding: boolean;
 }

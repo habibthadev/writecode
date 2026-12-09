@@ -1,0 +1,4 @@
+#!/bin/sh
+pnpm run format || { echo "Formatting issues found. Run: pnpm run format:fix"; exit 1; }
+pnpm run lint || { echo "Lint errors found."; exit 1; }
+pnpm run typecheck || { echo "Type errors found."; exit 1; }

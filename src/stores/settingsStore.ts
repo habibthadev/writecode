@@ -1,62 +1,56 @@
 import { create } from "zustand";
-import type { AppSettings, UiTheme, CursorStyle, CursorBlinking } from "@/types";
+import type { AppSettings, CursorStyle, CursorBlinking, UiTheme } from "@/types";
+import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
 
 const STORAGE_KEY = "writecode-settings";
+
+function systemTheme(): UiTheme {
+  return typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
 
 function loadSettings(): AppSettings {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<AppSettings>;
-      return {
-        uiTheme: parsed.uiTheme ?? "dark",
-        editorTheme: parsed.editorTheme ?? "one-dark",
-        fontSize: parsed.fontSize ?? 14,
-        fontFamily: parsed.fontFamily ?? "JetBrains Mono",
-        tabSize: parsed.tabSize ?? 2,
-        lineWrapping: parsed.lineWrapping ?? false,
-        cursorStyle: parsed.cursorStyle ?? "line",
-        cursorBlinking: parsed.cursorBlinking ?? "blink",
-        showLineNumbers: parsed.showLineNumbers ?? true,
-        highlightActiveLine: parsed.highlightActiveLine ?? true,
-        bracketMatching: parsed.bracketMatching ?? true,
-        autoSave: parsed.autoSave ?? false,
-        autoSaveDelay: parsed.autoSaveDelay ?? 2000,
-        indentGuides: parsed.indentGuides ?? false,
-        codeFolding: parsed.codeFolding ?? true,
-      };
-    }
+    if (stored) return normalizeSettings(JSON.parse(stored), systemTheme());
   } catch {
-    // ignore
+    // corrupted/unavailable storage — fall through to defaults
   }
-
-  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  return {
-    uiTheme: prefersDark ? "dark" : "light",
-    editorTheme: "one-dark",
-    fontSize: 14,
-    fontFamily: "JetBrains Mono",
-    tabSize: 2,
-    lineWrapping: false,
-    cursorStyle: "line",
-    cursorBlinking: "blink",
-    showLineNumbers: true,
-    highlightActiveLine: true,
-    bracketMatching: true,
-    autoSave: false,
-    autoSaveDelay: 2000,
-    indentGuides: false,
-    codeFolding: true,
-  };
+  return { ...DEFAULT_SETTINGS, uiTheme: systemTheme() };
 }
 
-function saveSettings(settings: AppSettings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+function applyUiTheme(theme: UiTheme) {
+  const root = document.documentElement;
+  root.classList.remove("dark", "light");
+  root.classList.add(theme);
+  root.style.colorScheme = theme;
+}
+
+function pickSettings(s: AppSettings): AppSettings {
+  return {
+    uiTheme: s.uiTheme,
+    fontSize: s.fontSize,
+    fontFamily: s.fontFamily,
+    tabSize: s.tabSize,
+    lineWrapping: s.lineWrapping,
+    cursorStyle: s.cursorStyle,
+    cursorBlinking: s.cursorBlinking,
+    showLineNumbers: s.showLineNumbers,
+    highlightActiveLine: s.highlightActiveLine,
+    bracketMatching: s.bracketMatching,
+    autoSave: s.autoSave,
+    autoSaveDelay: s.autoSaveDelay,
+    formatOnSave: s.formatOnSave,
+    indentGuides: s.indentGuides,
+    codeFolding: s.codeFolding,
+  };
 }
 
 interface SettingsStore extends AppSettings {
   setUiTheme: (theme: UiTheme) => void;
-  setEditorTheme: (theme: string) => void;
   setFontSize: (size: number) => void;
   setFontFamily: (family: string) => void;
   setTabSize: (size: number) => void;
@@ -68,87 +62,41 @@ interface SettingsStore extends AppSettings {
   setBracketMatching: (match: boolean) => void;
   setAutoSave: (save: boolean) => void;
   setAutoSaveDelay: (delay: number) => void;
+  setFormatOnSave: (format: boolean) => void;
   setIndentGuides: (guides: boolean) => void;
   setCodeFolding: (fold: boolean) => void;
 }
 
-export const useSettingsStore = create<SettingsStore>((set, get) => ({
-  ...loadSettings(),
+export const useSettingsStore = create<SettingsStore>((set, get) => {
+  const update = (patch: Partial<AppSettings>) => {
+    set(patch);
+    if (patch.uiTheme) applyUiTheme(patch.uiTheme);
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(pickSettings({ ...get(), ...patch })),
+      );
+    } catch {
+      // storage unavailable (private mode/quota) — settings still apply in-memory
+    }
+  };
 
-  setUiTheme: (uiTheme) => {
-    document.documentElement.classList.remove("dark", "light");
-    document.documentElement.classList.add(uiTheme);
-    set({ uiTheme });
-    saveSettings({ ...get(), uiTheme });
-  },
-
-  setEditorTheme: (editorTheme) => {
-    set({ editorTheme });
-    saveSettings({ ...get(), editorTheme });
-  },
-
-  setFontSize: (fontSize) => {
-    set({ fontSize });
-    saveSettings({ ...get(), fontSize });
-  },
-
-  setFontFamily: (fontFamily) => {
-    set({ fontFamily });
-    saveSettings({ ...get(), fontFamily });
-  },
-
-  setTabSize: (tabSize) => {
-    set({ tabSize });
-    saveSettings({ ...get(), tabSize });
-  },
-
-  setLineWrapping: (lineWrapping) => {
-    set({ lineWrapping });
-    saveSettings({ ...get(), lineWrapping });
-  },
-
-  setCursorStyle: (cursorStyle) => {
-    set({ cursorStyle });
-    saveSettings({ ...get(), cursorStyle });
-  },
-
-  setCursorBlinking: (cursorBlinking) => {
-    set({ cursorBlinking });
-    saveSettings({ ...get(), cursorBlinking });
-  },
-
-  setShowLineNumbers: (showLineNumbers) => {
-    set({ showLineNumbers });
-    saveSettings({ ...get(), showLineNumbers });
-  },
-
-  setHighlightActiveLine: (highlightActiveLine) => {
-    set({ highlightActiveLine });
-    saveSettings({ ...get(), highlightActiveLine });
-  },
-
-  setBracketMatching: (bracketMatching) => {
-    set({ bracketMatching });
-    saveSettings({ ...get(), bracketMatching });
-  },
-
-  setAutoSave: (autoSave) => {
-    set({ autoSave });
-    saveSettings({ ...get(), autoSave });
-  },
-
-  setAutoSaveDelay: (autoSaveDelay) => {
-    set({ autoSaveDelay });
-    saveSettings({ ...get(), autoSaveDelay });
-  },
-
-  setIndentGuides: (indentGuides) => {
-    set({ indentGuides });
-    saveSettings({ ...get(), indentGuides });
-  },
-
-  setCodeFolding: (codeFolding) => {
-    set({ codeFolding });
-    saveSettings({ ...get(), codeFolding });
-  },
-}));
+  return {
+    ...loadSettings(),
+    setUiTheme: (uiTheme) => update({ uiTheme }),
+    setFontSize: (fontSize) => update({ fontSize }),
+    setFontFamily: (fontFamily) => update({ fontFamily }),
+    setTabSize: (tabSize) => update({ tabSize }),
+    setLineWrapping: (lineWrapping) => update({ lineWrapping }),
+    setCursorStyle: (cursorStyle) => update({ cursorStyle }),
+    setCursorBlinking: (cursorBlinking) => update({ cursorBlinking }),
+    setShowLineNumbers: (showLineNumbers) => update({ showLineNumbers }),
+    setHighlightActiveLine: (highlightActiveLine) => update({ highlightActiveLine }),
+    setBracketMatching: (bracketMatching) => update({ bracketMatching }),
+    setAutoSave: (autoSave) => update({ autoSave }),
+    setAutoSaveDelay: (autoSaveDelay) => update({ autoSaveDelay }),
+    setFormatOnSave: (formatOnSave) => update({ formatOnSave }),
+    setIndentGuides: (indentGuides) => update({ indentGuides }),
+    setCodeFolding: (codeFolding) => update({ codeFolding }),
+  };
+});

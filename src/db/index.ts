@@ -1,8 +1,11 @@
 import Dexie, { type Table } from "dexie";
-import { v4 as uuid } from "uuid";
 import { projectSchema, projectFileSchema, exportProjectSchema } from "@/lib/schemas";
-import type { ExportProjectPayload } from "@/lib/schemas";
+import { isPathInside, normalizePath, replacePathPrefix } from "@/lib/path-utils";
 import type { Project, ProjectFile } from "@/types";
+
+function newId(): string {
+  return crypto.randomUUID();
+}
 
 class WriteCodeDB extends Dexie {
   projects!: Table<Project, string>;
@@ -14,81 +17,138 @@ class WriteCodeDB extends Dexie {
       projects: "id, name, createdAt, updatedAt",
       files: "id, projectId, path, [projectId+path]",
     });
+    // v2: enforce unique paths per project. The upgrade drops duplicate rows
+    // created before uniqueness was enforced, keeping the first of each path.
+    this.version(2)
+      .stores({
+        projects: "id, name, createdAt, updatedAt",
+        files: "id, projectId, path, &[projectId+path]",
+      })
+      .upgrade(async (tx) => {
+        const seen = new Set<string>();
+        const dupIds: string[] = [];
+        for (const file of await tx.table<ProjectFile, string>("files").toArray()) {
+          const key = `${file.projectId}\u0000${file.path}`;
+          if (seen.has(key)) dupIds.push(file.id);
+          else seen.add(key);
+        }
+        if (dupIds.length > 0)
+          await tx.table<ProjectFile, string>("files").bulkDelete(dupIds);
+      });
   }
 }
 
 export const db = new WriteCodeDB();
 
-export async function createProject(name: string): Promise<Project> {
-  const now = Date.now();
-  const project: Project = {
-    id: uuid(),
-    name,
-    entryFile: "index.html",
-    uiTheme: "dark",
-    editorTheme: "one-dark",
-    createdAt: now,
-    updatedAt: now,
-  };
+const INDEX_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Project</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <h1>Hello, WriteCode!</h1>
+  <script src="script.js"></script>
+</body>
+</html>
+`;
 
-  const parsed = projectSchema.parse(project);
-  await db.projects.add(parsed);
+const STYLE_CSS = `* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
 
-  const files: ProjectFile[] = [
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  background: #111113;
+  color: #ededef;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  padding: 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+}
+`;
+
+const SCRIPT_JS = `console.log("Hello from WriteCode!");
+
+document.addEventListener("DOMContentLoaded", () => {
+  const h1 = document.querySelector("h1");
+  if (h1) {
+    h1.addEventListener("click", () => {
+      h1.textContent = "Clicked!";
+    });
+  }
+});
+`;
+
+function templateFiles(projectId: string, now: number): ProjectFile[] {
+  const base = { projectId, createdAt: now, updatedAt: now };
+  return [
     {
-      id: uuid(),
-      projectId: project.id,
+      ...base,
+      id: newId(),
       path: "index.html",
       type: "file",
-      content:
-        '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>My Project</title>\n  <link rel="stylesheet" href="style.css" />\n</head>\n<body>\n  <h1>Hello, WriteCode!</h1>\n  <script src="script.js"></script>\n</body>\n</html>\n',
+      content: INDEX_HTML,
       language: "html",
-      createdAt: now,
-      updatedAt: now,
     },
     {
-      id: uuid(),
-      projectId: project.id,
+      ...base,
+      id: newId(),
       path: "style.css",
       type: "file",
-      content:
-        "* {\n  margin: 0;\n  padding: 0;\n  box-sizing: border-box;\n}\n\nbody {\n  display: flex;\n  justify-content: center;\n  align-items: center;\n  min-height: 100vh;\n  background: #111113;\n  color: #ededef;\n  font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n}\n\nh1 {\n  font-size: 2rem;\n  font-weight: 600;\n  letter-spacing: -0.03em;\n  padding: 2rem;\n  border: 1px solid rgba(255, 255, 255, 0.08);\n  border-radius: 12px;\n  background: rgba(255, 255, 255, 0.03);\n  text-align: center;\n}\n",
+      content: STYLE_CSS,
       language: "css",
-      createdAt: now,
-      updatedAt: now,
     },
     {
-      id: uuid(),
-      projectId: project.id,
+      ...base,
+      id: newId(),
       path: "script.js",
       type: "file",
-      content:
-        'console.log("Hello from WriteCode!");\n\ndocument.addEventListener("DOMContentLoaded", () => {\n  const h1 = document.querySelector("h1");\n  if (h1) {\n    h1.addEventListener("click", () => {\n      h1.textContent = "Clicked!";\n    });\n  }\n});\n',
+      content: SCRIPT_JS,
       language: "javascript",
-      createdAt: now,
-      updatedAt: now,
     },
   ];
+}
 
-  for (const file of files) {
-    const parsedFile = projectFileSchema.parse(file);
-    await db.files.add(parsedFile);
-  }
+export async function createProject(name: string): Promise<Project> {
+  const now = Date.now();
+  const project = projectSchema.parse({
+    id: newId(),
+    name: name.trim(),
+    entryFile: "index.html",
+    createdAt: now,
+    updatedAt: now,
+  });
+  const files = templateFiles(project.id, now).map((f) => projectFileSchema.parse(f));
+
+  await db.transaction("rw", db.projects, db.files, async () => {
+    await db.projects.add(project);
+    await db.files.bulkAdd(files);
+  });
 
   return project;
 }
 
-export async function updateProject(
-  id: string,
-  updates: Partial<Project>,
-): Promise<void> {
-  const parsed = projectSchema.partial().parse(updates);
-  await db.projects.update(id, { ...parsed, updatedAt: Date.now() });
-}
-
 export async function deleteProject(id: string): Promise<void> {
-  await db.files.where("projectId").equals(id).delete();
-  await db.projects.delete(id);
+  await db.transaction("rw", db.projects, db.files, async () => {
+    await db.files.where("projectId").equals(id).delete();
+    await db.projects.delete(id);
+  });
 }
 
 export async function getProject(id: string): Promise<Project | undefined> {
@@ -99,6 +159,18 @@ export async function getAllProjects(): Promise<Project[]> {
   return db.projects.orderBy("updatedAt").reverse().toArray();
 }
 
+export async function getProjectFileCount(projectId: string): Promise<number> {
+  return db.files
+    .where("projectId")
+    .equals(projectId)
+    .and((f) => f.type === "file")
+    .count();
+}
+
+export async function getProjectFiles(projectId: string): Promise<ProjectFile[]> {
+  return db.files.where("projectId").equals(projectId).toArray();
+}
+
 export async function createFile(
   projectId: string,
   path: string,
@@ -107,20 +179,27 @@ export async function createFile(
   content = "",
 ): Promise<ProjectFile> {
   const now = Date.now();
-  const file: ProjectFile = {
-    id: uuid(),
+  const file = projectFileSchema.parse({
+    id: newId(),
     projectId,
-    path,
+    path: normalizePath(path),
     type,
     content,
     language,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 
-  const parsed = projectFileSchema.parse(file);
-  await db.files.add(parsed);
-  return parsed;
+  await db.transaction("rw", db.files, async () => {
+    const existing = await db.files
+      .where("[projectId+path]")
+      .equals([projectId, file.path])
+      .first();
+    if (existing) throw new Error(`"${file.path}" already exists in this project.`);
+    await db.files.add(file);
+  });
+
+  return file;
 }
 
 export async function updateFile(
@@ -128,69 +207,152 @@ export async function updateFile(
   updates: Partial<ProjectFile>,
 ): Promise<void> {
   const parsed = projectFileSchema.partial().parse(updates);
+  delete parsed.id;
+  delete parsed.projectId;
+  delete parsed.createdAt;
   await db.files.update(id, { ...parsed, updatedAt: Date.now() });
 }
 
-export async function deleteFile(id: string): Promise<void> {
-  await db.files.delete(id);
+/** Pick a sensible new entry file after the previous one was renamed/deleted. */
+function pickEntryFile(files: ProjectFile[], fallback: string): string {
+  const html = files.find((f) => f.type === "file" && f.language === "html");
+  if (html) return html.path;
+  const any = files.find((f) => f.type === "file");
+  return any ? any.path : fallback;
 }
 
-export async function getProjectFileCount(
-  projectId: string,
-): Promise<number> {
-  return db.files.where("projectId").equals(projectId).count();
-}
-
-export async function getProjectFiles(
-  projectId: string,
-): Promise<ProjectFile[]> {
-  return db.files.where("projectId").equals(projectId).toArray();
-}
-
-export async function getFileByPath(
-  projectId: string,
-  path: string,
-): Promise<ProjectFile | undefined> {
-  return db.files
-    .where("[projectId+path]")
-    .equals([projectId, path])
-    .first();
-}
-
+/**
+ * Rename a file or folder, cascading the new prefix to all descendants and
+ * keeping the project entry file pointing at the renamed file.
+ */
 export async function renameFile(
   fileId: string,
   newPath: string,
   newLanguage: ProjectFile["language"],
 ): Promise<void> {
-  await db.files.update(fileId, {
-    path: newPath,
-    language: newLanguage,
-    updatedAt: Date.now(),
+  const targetPath = normalizePath(newPath);
+  const file = await db.files.get(fileId);
+  if (!file) throw new Error("File no longer exists.");
+  if (file.path === targetPath) return;
+
+  await db.transaction("rw", db.projects, db.files, async () => {
+    const siblings = await db.files.where("projectId").equals(file.projectId).toArray();
+    const collision = siblings.find(
+      (f) =>
+        f.id !== fileId && (f.path === targetPath || f.path.startsWith(`${targetPath}/`)),
+    );
+    if (collision) throw new Error(`"${targetPath}" already exists in this project.`);
+
+    const now = Date.now();
+    const updated: ProjectFile[] = [];
+    for (const f of siblings) {
+      if (!isPathInside(f.path, file.path)) continue;
+      updated.push({
+        ...f,
+        path: replacePathPrefix(f.path, file.path, targetPath),
+        language: f.id === fileId && f.type === "file" ? newLanguage : f.language,
+        updatedAt: now,
+      });
+    }
+    await db.files.bulkPut(updated);
+
+    const project = await db.projects.get(file.projectId);
+    if (project && isPathInside(project.entryFile, file.path)) {
+      await db.projects.update(project.id, {
+        entryFile: replacePathPrefix(project.entryFile, file.path, targetPath),
+        updatedAt: now,
+      });
+    }
   });
 }
 
-export async function duplicateProject(
-  projectId: string,
-): Promise<Project | undefined> {
+/**
+ * Delete a file or folder (with all descendants). Returns the deleted ids
+ * and repairs the project entry file if it pointed at a deleted file.
+ */
+export async function deleteFile(fileId: string): Promise<string[]> {
+  const file = await db.files.get(fileId);
+  if (!file) return [];
+
+  const all = await db.files.where("projectId").equals(file.projectId).toArray();
+  const doomed =
+    file.type === "folder" ? all.filter((f) => isPathInside(f.path, file.path)) : [file];
+  const ids = doomed.map((f) => f.id);
+  const doomedPaths = new Set(doomed.map((f) => f.path));
+
+  await db.transaction("rw", db.projects, db.files, async () => {
+    await db.files.bulkDelete(ids);
+    const project = await db.projects.get(file.projectId);
+    if (project && doomedPaths.has(project.entryFile)) {
+      const remaining = all.filter((f) => !doomedPaths.has(f.path));
+      await db.projects.update(project.id, {
+        entryFile: pickEntryFile(remaining, project.entryFile),
+        updatedAt: Date.now(),
+      });
+    }
+  });
+
+  return ids;
+}
+
+/** Duplicate a single file next to the original ("name (copy).ext"). */
+export async function duplicateFile(fileId: string): Promise<ProjectFile | undefined> {
+  const file = await db.files.get(fileId);
+  if (!file || file.type !== "file") return undefined;
+
+  const dir = file.path.includes("/")
+    ? file.path.slice(0, file.path.lastIndexOf("/"))
+    : "";
+  const name = file.path.slice(dir ? dir.length + 1 : 0);
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+
+  const siblings = await getProjectFiles(file.projectId);
+  const taken = new Set(siblings.map((f) => f.path));
+  let candidate = `${stem} (copy)${ext}`;
+  let n = 2;
+  while (taken.has(dir ? `${dir}/${candidate}` : candidate)) {
+    candidate = `${stem} (copy ${n})${ext}`;
+    n += 1;
+  }
+  const path = dir ? `${dir}/${candidate}` : candidate;
+  return createFile(file.projectId, path, "file", file.language, file.content);
+}
+
+export async function setEntryFile(projectId: string, entryFile: string): Promise<void> {
+  await db.projects.update(projectId, { entryFile, updatedAt: Date.now() });
+}
+
+export async function duplicateProject(projectId: string): Promise<Project | undefined> {
   const project = await getProject(projectId);
   if (!project) return undefined;
-
   const files = await getProjectFiles(projectId);
 
-  const newProject = await createProject(`${project.name} (copy)`);
+  const now = Date.now();
+  const copy: Project = {
+    ...project,
+    id: newId(),
+    name: `${project.name} (copy)`,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const copiedFiles = files.map((f) =>
+    projectFileSchema.parse({
+      ...f,
+      id: newId(),
+      projectId: copy.id,
+      createdAt: now,
+      updatedAt: now,
+    }),
+  );
 
-  for (const file of files) {
-    const parsed = projectFileSchema.parse({
-      ...file,
-      id: uuid(),
-      projectId: newProject.id,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    await db.files.add(parsed);
-  }
+  await db.transaction("rw", db.projects, db.files, async () => {
+    await db.projects.add(copy);
+    if (copiedFiles.length > 0) await db.files.bulkAdd(copiedFiles);
+  });
 
-  return newProject;
+  return copy;
 }
 
 export async function exportProjectAsJson(
@@ -201,54 +363,57 @@ export async function exportProjectAsJson(
 
   const files = await getProjectFiles(projectId);
 
-  return JSON.stringify(
-    {
-      version: 1,
-      exportedAt: Date.now(),
-      project,
-      files,
-    },
-    null,
-    2,
-  );
+  return JSON.stringify({ version: 1, exportedAt: Date.now(), project, files }, null, 2);
 }
 
-export async function importProjectFromJson(
-  json: string,
-): Promise<Project> {
-  let parsed: ExportProjectPayload;
+export async function importProjectFromJson(json: string): Promise<Project> {
+  let raw: unknown;
   try {
-    parsed = JSON.parse(json);
+    raw = JSON.parse(json);
   } catch {
-    throw new Error("Invalid JSON");
+    throw new Error("That file is not valid JSON.");
   }
 
-  const validated = exportProjectSchema.parse(parsed);
+  const validated = exportProjectSchema.safeParse(raw);
+  if (!validated.success) {
+    throw new Error("That file is not a valid WriteCode export.");
+  }
+  const { project: projectData, files } = validated.data;
 
-  const projectData = validated.project;
-  const newProjectId = uuid();
+  const seen = new Set<string>();
+  for (const f of files) {
+    if (seen.has(f.path))
+      throw new Error(`Duplicate path "${f.path}" in the import file.`);
+    seen.add(f.path);
+  }
+
   const now = Date.now();
-
-  const newProject: Project = {
-    ...projectData,
-    id: newProjectId,
+  const entryExists = files.some(
+    (f) => f.type === "file" && f.path === projectData.entryFile,
+  );
+  const project: Project = {
+    id: newId(),
     name: projectData.name,
-    updatedAt: now,
+    entryFile: entryExists
+      ? projectData.entryFile
+      : pickEntryFile(files, projectData.entryFile),
     createdAt: now,
+    updatedAt: now,
   };
-
-  await db.projects.add(newProject);
-
-  for (const file of validated.files) {
-    const newFile: ProjectFile = {
-      ...file,
-      id: uuid(),
-      projectId: newProjectId,
+  const newFiles = files.map((f) =>
+    projectFileSchema.parse({
+      ...f,
+      id: newId(),
+      projectId: project.id,
       createdAt: now,
       updatedAt: now,
-    };
-    await db.files.add(newFile);
-  }
+    }),
+  );
 
-  return newProject;
+  await db.transaction("rw", db.projects, db.files, async () => {
+    await db.projects.add(project);
+    if (newFiles.length > 0) await db.files.bulkAdd(newFiles);
+  });
+
+  return project;
 }

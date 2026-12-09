@@ -21,6 +21,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["Ctrl", "Shift", "Z"], label: "Redo" },
       { keys: ["Ctrl", "/"], label: "Toggle comment" },
       { keys: ["Ctrl", "D"], label: "Delete line" },
+      { keys: ["Alt", "↑"], label: "Move line up" },
+      { keys: ["Alt", "↓"], label: "Move line down" },
     ],
   },
   {
@@ -30,16 +32,15 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["Ctrl", "H"], label: "Find and replace" },
       { keys: ["Ctrl", "G"], label: "Go to line" },
       { keys: ["Ctrl", "A"], label: "Select all" },
-      { keys: ["Alt", "↑"], label: "Move line up" },
-      { keys: ["Alt", "↓"], label: "Move line down" },
     ],
   },
   {
+    group: "View",
+    shortcuts: [{ keys: ["Ctrl", "B"], label: "Toggle file sidebar" }],
+  },
+  {
     group: "File",
-    shortcuts: [
-      { keys: ["Ctrl", "S"], label: "Save file" },
-      { keys: ["Ctrl", "W"], label: "Close tab" },
-    ],
+    shortcuts: [{ keys: ["Ctrl", "S"], label: "Save file" }],
   },
 ];
 
@@ -56,13 +57,19 @@ interface KeyboardShortcutsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-export function KeyboardShortcutsDialog({ open, onOpenChange }: KeyboardShortcutsDialogProps) {
+export function KeyboardShortcutsDialog({
+  open,
+  onOpenChange,
+}: KeyboardShortcutsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Icon icon="ph:keyboard" className="w-4 h-4 text-muted-foreground" />
+            <Icon
+              icon="solar:keyboard-linear"
+              className="w-4 h-4 text-muted-foreground"
+            />
             <DialogTitle>Keyboard Shortcuts</DialogTitle>
           </div>
         </DialogHeader>

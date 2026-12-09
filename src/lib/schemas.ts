@@ -1,23 +1,13 @@
 import { z } from "zod";
 
-export const uiThemeSchema = z.enum(["light", "dark"]);
+const languageSchema = z.enum(["html", "css", "javascript", "json", "markdown"]);
 
-export const languageSchema = z.enum([
-  "html",
-  "css",
-  "javascript",
-  "json",
-  "markdown",
-]);
-
-export const projectFileTypeSchema = z.enum(["file", "folder"]);
+const projectFileTypeSchema = z.enum(["file", "folder"]);
 
 export const projectSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(128),
   entryFile: z.string().min(1),
-  uiTheme: uiThemeSchema,
-  editorTheme: z.string().min(1),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -34,13 +24,7 @@ export const projectFileSchema = z.object({
 });
 
 export const newProjectSchema = z.object({
-  name: z.string().min(1).max(128),
-});
-
-export const newFileSchema = z.object({
-  path: z.string().min(1),
-  type: projectFileTypeSchema,
-  language: languageSchema.nullable(),
+  name: z.string().trim().min(1).max(128),
 });
 
 export const exportProjectSchema = z.object({
@@ -49,5 +33,3 @@ export const exportProjectSchema = z.object({
   project: projectSchema,
   files: z.array(projectFileSchema),
 });
-
-export type ExportProjectPayload = z.infer<typeof exportProjectSchema>;

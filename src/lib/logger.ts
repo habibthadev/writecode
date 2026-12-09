@@ -1,7 +1,5 @@
 const isDev = import.meta.env.DEV;
 
-type LogLevel = "debug" | "info" | "warn" | "error";
-
 const noop = (..._args: unknown[]) => {};
 
 export const logger = isDev
@@ -17,8 +15,3 @@ export const logger = isDev
       warn: (...args: unknown[]) => console.warn("[writecode]", ...args),
       error: (...args: unknown[]) => console.error("[writecode]", ...args),
     };
-
-export function withLog<T>(level: LogLevel, message: string, fn: () => T): T {
-  logger[level](message);
-  return fn();
-}

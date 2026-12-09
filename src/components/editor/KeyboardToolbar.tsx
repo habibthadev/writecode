@@ -1,27 +1,83 @@
 import { Icon } from "@iconify/react";
 
-const keyBtn = "inline-flex items-center justify-center rounded-md border border-border/50 bg-surface-elevated text-[12px] font-semibold leading-none text-center text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.04)] active:bg-surface-hover active:scale-95 transition-all duration-75 select-none cursor-pointer";
-const actBtn = "inline-flex items-center justify-center rounded-md border border-border/40 bg-surface text-[11px] font-semibold leading-none text-center text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.04)] hover:bg-surface-hover active:scale-95 transition-all duration-75 select-none cursor-pointer";
-const keyLabel = "inline-flex items-center justify-center rounded-md border border-border/30 bg-surface/50 text-[12px] font-semibold leading-none text-center text-muted-foreground/60 select-none";
+const keyBtn =
+  "inline-flex items-center justify-center rounded-md border border-border/50 bg-surface-elevated text-[12px] font-semibold leading-none text-center text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.04)] active:bg-surface-hover active:scale-95 transition-all duration-75 select-none cursor-pointer";
+const actBtn =
+  "inline-flex items-center justify-center rounded-md border border-border/40 bg-surface text-[11px] font-semibold leading-none text-center text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.04)] hover:bg-surface-hover active:scale-95 transition-all duration-75 select-none cursor-pointer";
 
-function K({ label, onClick }: { label: string; onClick?: () => void }) {
-  return <button onClick={onClick} className={`${keyBtn} min-w-[30px] h-8 px-2.5`}>{label}</button>;
-}
+/** A key definition: [label, textToInsert], or null for a separator. */
+type KeyDef = readonly [label: string, insert: string] | null;
 
-function A({ label, icon, onClick }: { label: string; icon?: string; onClick?: () => void }) {
+const ROW_ONE: KeyDef[] = [
+  ["Tab", "\t"],
+  ["Spc", " "],
+  ["↵", "\n"],
+  null,
+  ["(", "("],
+  [")", ")"],
+  ["{", "{"],
+  ["}", "}"],
+  ["[", "["],
+  ["]", "]"],
+  ["<", "<"],
+  [">", ">"],
+  null,
+  [",", ","],
+  [".", "."],
+  [";", ";"],
+  [":", ":"],
+  ["'", "'"],
+  ['"', '"'],
+  ["`", "`"],
+  ["~", "~"],
+];
+
+const ROW_TWO_SYMBOLS: KeyDef[] = [
+  ["=", "="],
+  ["+", "+"],
+  ["-", "-"],
+  ["*", "*"],
+  ["/", "/"],
+  ["\\", "\\"],
+  ["!", "!"],
+  ["?", "?"],
+  ["^", "^"],
+  ["|", "|"],
+  null,
+  ["#", "#"],
+  ["@", "@"],
+  ["$", "$"],
+  ["%", "%"],
+  ["&", "&"],
+  ["_", "_"],
+];
+
+function KeyRow({
+  defs,
+  onInsertText,
+}: {
+  defs: KeyDef[];
+  onInsertText: (t: string) => void;
+}) {
   return (
-    <button onClick={onClick} className={`${actBtn} h-8 px-3 gap-1.5`}>
-      {icon && <Icon icon={icon} className="w-3.5 h-3.5" />}
-      {label}
-    </button>
+    <>
+      {defs.map((def, i) =>
+        def === null ? (
+          <span key={i} className="mx-1.5 h-5 w-px shrink-0 bg-border/20" />
+        ) : (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onInsertText(def[1])}
+            className={`${keyBtn} h-8 min-w-[30px] px-2.5`}
+          >
+            {def[0]}
+          </button>
+        ),
+      )}
+    </>
   );
 }
-
-function L({ label }: { label: string }) {
-  return <span className={`${keyLabel} h-8 min-w-[30px] px-2.5`}>{label}</span>;
-}
-
-const sep = <span className="w-px h-5 bg-border/20 mx-1.5 shrink-0" />;
 
 interface Props {
   onInsertText: (text: string) => void;
@@ -30,64 +86,43 @@ interface Props {
   onShortcutsOpen: () => void;
 }
 
-export function KeyboardToolbar({ onInsertText, onUndo, onRedo, onShortcutsOpen }: Props) {
+export function KeyboardToolbar({
+  onInsertText,
+  onUndo,
+  onRedo,
+  onShortcutsOpen,
+}: Props) {
   return (
-    <div className="shrink-0 border-t border-border bg-surface animate-fade-in">
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5 overflow-x-auto scrollbar-none">
-        <L label="Ctrl" />
-        <L label="Alt" />
-        <L label="Shift" />
-        {sep}
-        <K label="↑" onClick={() => onInsertText("↑")} />
-        <K label="↓" onClick={() => onInsertText("↓")} />
-        {sep}
-        <K label="Tab" onClick={() => onInsertText("\t")} />
-        <K label="Spc" onClick={() => onInsertText(" ")} />
-        <K label="↵" onClick={() => onInsertText("\n")} />
-        {sep}
-        <K label="(" onClick={() => onInsertText("(")} />
-        <K label=")" onClick={() => onInsertText(")")} />
-        <K label="{" onClick={() => onInsertText("{")} />
-        <K label="}" onClick={() => onInsertText("}")} />
-        <K label="[" onClick={() => onInsertText("[")} />
-        <K label="]" onClick={() => onInsertText("]")} />
-        <K label="<" onClick={() => onInsertText("<")} />
-        <K label=">" onClick={() => onInsertText(">")} />
-        {sep}
-        <K label="," onClick={() => onInsertText(",")} />
-        <K label="." onClick={() => onInsertText(".")} />
-        <K label=";" onClick={() => onInsertText(";")} />
-        <K label=":" onClick={() => onInsertText(":")} />
-        <K label="'" onClick={() => onInsertText("'")} />
-        <K label={'"'} onClick={() => onInsertText('"')} />
-        <K label="`" onClick={() => onInsertText("`")} />
-        <K label="~" onClick={() => onInsertText("~")} />
+    <div className="border-t border-border bg-surface animate-fade-in">
+      <div className="flex items-center gap-1.5 overflow-x-auto px-2.5 py-1.5 scrollbar-none">
+        <KeyRow defs={ROW_ONE} onInsertText={onInsertText} />
       </div>
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-t border-border/20 overflow-x-auto scrollbar-none">
-        <A label="Undo" icon="ph:arrow-counter-clockwise" onClick={onUndo} />
-        <A label="Redo" icon="ph:arrow-clockwise" onClick={onRedo} />
-        {sep}
-        <K label="=" onClick={() => onInsertText("=")} />
-        <K label="+" onClick={() => onInsertText("+")} />
-        <K label="-" onClick={() => onInsertText("-")} />
-        <K label="*" onClick={() => onInsertText("*")} />
-        <K label="/" onClick={() => onInsertText("/")} />
-        <K label="\" onClick={() => onInsertText("\\")} />
-        <K label="!" onClick={() => onInsertText("!")} />
-        <K label="?" onClick={() => onInsertText("?")} />
-        <K label="^" onClick={() => onInsertText("^")} />
-        <K label="|" onClick={() => onInsertText("|")} />
-        {sep}
-        <K label="#" onClick={() => onInsertText("#")} />
-        <K label="@" onClick={() => onInsertText("@")} />
-        <K label="$" onClick={() => onInsertText("$")} />
-        <K label="%" onClick={() => onInsertText("%")} />
-        <K label="&" onClick={() => onInsertText("&")} />
-        <K label="_" onClick={() => onInsertText("_")} />
-        {sep}
-        <A label="Spc×4" onClick={() => onInsertText("    ")} />
-        <button onClick={onShortcutsOpen} className={`${actBtn} h-8 w-8 items-center justify-center p-0`}>
-          <Icon icon="ph:keyboard" className="w-3.5 h-3.5" />
+      <div className="flex items-center gap-1.5 overflow-x-auto border-t border-border/20 px-2.5 py-1.5 scrollbar-none">
+        <button type="button" onClick={onUndo} className={`${actBtn} h-8 gap-1.5 px-3`}>
+          <Icon icon="solar:undo-left-linear" className="h-3.5 w-3.5" />
+          Undo
+        </button>
+        <button type="button" onClick={onRedo} className={`${actBtn} h-8 gap-1.5 px-3`}>
+          <Icon icon="solar:undo-right-linear" className="h-3.5 w-3.5" />
+          Redo
+        </button>
+        <span className="mx-1.5 h-5 w-px shrink-0 bg-border/20" />
+        <KeyRow defs={ROW_TWO_SYMBOLS} onInsertText={onInsertText} />
+        <span className="mx-1.5 h-5 w-px shrink-0 bg-border/20" />
+        <button
+          type="button"
+          onClick={() => onInsertText("    ")}
+          className={`${actBtn} h-8 px-3`}
+        >
+          Spc×4
+        </button>
+        <button
+          type="button"
+          onClick={onShortcutsOpen}
+          aria-label="Keyboard shortcuts"
+          className={`${actBtn} h-8 w-8 items-center justify-center p-0`}
+        >
+          <Icon icon="solar:keyboard-linear" className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
